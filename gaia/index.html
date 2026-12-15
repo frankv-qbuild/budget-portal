@@ -19,46 +19,566 @@
 <meta name="theme-color" content="#FFFFFF">
 <link rel="icon" type="image/png" href="logo.png">
 <link rel="apple-touch-icon" href="logo.png">
-<style>
-html,body{margin:0;height:100%;background:#F3F4F6;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#0F1B2D}
-iframe{position:fixed;top:0;left:0;width:100%;height:100%;border:0;display:block;background:#F3F4F6}
-.msg{max-width:440px;margin:15vh auto 0;background:#fff;border:1px solid #D9DCE1;border-radius:8px;padding:28px 30px;text-align:center}
-.msg img{width:120px;height:120px;object-fit:contain}
-.msg h1{font-size:18px;margin:16px 0 8px;color:#1E40AF}
-.msg p{font-size:14px;line-height:1.5;color:#374151;margin:0}
-</style>
-</head>
-<body>
 <!--
-  Q-Core · Budget Review Portal · host page for Gaia Construction  (v1.0, Dec 10, 2026)
-  Shows the Client Budget View web app (Apps Script) full-screen inside this page, so
-  - Google's "created by a Google Apps Script user" banner is not shown, and
-  - text messages show a large preview card (og:image above).
+  Q-Core · Budget Review Portal · host page for Gaia Construction  (v2.0, Dec 14, 2026)
+  v2.0: this page draws the budget itself. It asks the Client Budget View web app (Apps Script,
+  Code.gs v1.5) only for the data (…/exec?format=json&b=&k=&via=gaia). No Google page loads in the
+  browser, so a browser signed into several Google accounts no longer shows
+  "Sorry, unable to open the file at this time" (v1.0 framed the script.google.com page).
+  ALL PAGE DESIGN (layout, colors, wording) NOW LIVES IN THIS FILE. The COLORS block is below.
+  Copied from the web app's Index.html v1.5 (Dec 10); only the data loading at the bottom differs.
   The link is https://budget.inqc.net/gaia/?b=<base id>&k=<Client View Key>
   This page holds no data and no keys. The web app checks the key itself.
 -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* =====================================================================
+   COLORS - change a color here and it changes everywhere on the page.
+   Write colors as #RRGGBB. Commit the change on GitHub; the live page updates within a minute.
+   ===================================================================== */
+:root{
+  /* Page and cards */
+  --page-bg:#F5F7FA;            /* page background behind the cards */
+  --text:#0F1B2D;               /* main text */
+  --text-muted:#5B6577;         /* grey helper text, labels, arrows */
+  --card-bg:#FFFFFF;            /* white cards and header */
+  --card-border:#E6E9EF;        /* card outlines */
+  --divider:#EEF1F5;            /* thin lines between rows */
+  --table-head-bg:#F8FAFC;      /* table header row and totals row */
+  --row-hover:#FAFBFD;          /* phase row when the mouse is over it */
+  --selected-bg:#EAF3FC;        /* the budget line you picked */
+  --link:#005EB8;               /* links, selected-line stripe, focus ring */
+  --bar-track:#E6E9EF;          /* empty part of the small "committed" bars */
+  --bar-fill:#005EB8;           /* filled part of the small "committed" bars */
+  --up:#C62828;                 /* budget went UP (red) */
+  --down:#1B7F3B;               /* budget went DOWN (green) */
+
+  /* Header (top strip) */
+  --live-bg:#E9F7EC;            /* "Live" pill background */
+  --live-text:#1B6B32;          /* "Live" pill text */
+  --live-dot:#22A04B;           /* "Live" pill dot */
+  --back-text:#1E40AF;          /* Back button text and arrow */
+  --back-border:#D9DCE1;        /* Back button outline */
+  --back-hover:#F3F6FD;         /* Back button when the mouse is over it */
+
+  /* Top card - Operating budget */
+  --hero-bg:#005EB8;            /* top card background */
+  --hero-border:#005EB8;        /* top card outline */
+  --hero-label:#FFFFFF;         /* "OPERATING BUDGET" label */
+  --hero-text:#FFFFFF;          /* the big amount */
+  --hero-subtext:#FFFFFF;       /* "Committed so far" / "Still to come" labels */
+  --hero-bar-track:#3A84CC;     /* empty part of the big bar */
+  --hero-bar-fill:#FABF09;      /* "Committed so far" part of the big bar */
+
+  /* Line detail (yellow panel) */
+  --detail-bg:#FBFAEA;          /* detail panel on phones */
+  --detail-head-bg:#F8F5C6;     /* detail panel title area on desktop */
+  --detail-border:#ECE7A8;      /* detail panel lines */
+  --detail-head-label:#5E5A1F;  /* "PHASE · LINE n" label */
+  --detail-desc:#4A5160;        /* line description text */
+  --log-bg:#E4F9E5;             /* every other change-log box */
+  --log-reason:#2F3A49;         /* PM's reason text in the change log */
+
+  /* Commitment type pills (background / text) */
+  --pill-sub-bg:#DCEBFA;   --pill-sub-text:#0B4A8B;     /* Subcontract */
+  --pill-po-bg:#FFF1C2;    --pill-po-text:#6B4B00;      /* Purchase Order */
+  --pill-staff-bg:#D9F2DC; --pill-staff-text:#1B6B32;   /* Staffing */
+  --pill-inc-bg:#FBE0EC;   --pill-inc-text:#9C2457;     /* Incidental */
+  --pill-other-bg:#EEF1F5; --pill-other-text:#0F1B2D;   /* anything else */
+
+  /* Download Budget Review PDF button */
+  --pdf-btn-bg:#005EB8;
+  --pdf-btn-text:#FFFFFF;
+
+  /* Welcome screen */
+  --intro-bg:#F3F4F6;           /* background around the welcome card */
+  --intro-card-border:#D9DCE1;  /* welcome card outline and divider line */
+  --intro-title:#1E40AF;        /* "Budget Review Portal" */
+  --intro-text:#374151;         /* client name and project */
+  --intro-line:#7ED321;         /* the green line */
+  --step-on:#3B82F6;            /* active step dot and "Start" */
+  --step-off:#B8BEC8;           /* inactive step dot and connector */
+  --next-bg:#3B82F6;            /* Next button */
+  --next-hover:#2F6FDB;         /* Next button when the mouse is over it */
+  --next-text:#FFFFFF;          /* Next button text */
+}
+/* ===================================================================== */
+*{box-sizing:border-box}
+body{margin:0;background:var(--page-bg);color:var(--text);font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+a{color:var(--link)}
+button{font:inherit;color:inherit}
+button:focus-visible,a:focus-visible{outline:2px solid var(--link);outline-offset:2px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 16px}
+header.top{background:var(--card-bg);border-bottom:1px solid var(--card-border)}
+header.top .wrap{display:grid;grid-template-columns:auto 1fr auto;grid-template-areas:"logo . live" "text text text";align-items:center;gap:10px 14px;padding-top:12px;padding-bottom:14px}
+.hlogo{grid-area:logo;display:flex;align-items:center;gap:12px}
+.back{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;gap:4px;min-height:40px;padding:0 14px 0 10px;border:1px solid var(--back-border);border-radius:999px;background:var(--card-bg);color:var(--back-text);font-size:14px;font-weight:600;cursor:pointer;white-space:nowrap}
+.back:hover{background:var(--back-hover)}
+.back:focus-visible{outline:2px solid var(--back-text);outline-offset:2px}
+.htext{grid-area:text;min-width:0}
+header.top .live{grid-area:live}
+.logo{height:34px;max-width:120px;object-fit:contain;display:block}
+.lfull{display:none}
+.kick{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--text-muted)}
+.ptitle{font-size:20px;font-weight:700;margin-top:2px;line-height:1.2}
+.paddr{font-size:13px;color:var(--text-muted);margin-top:2px}
+.live{display:flex;align-items:center;gap:7px;padding:6px 12px;border-radius:999px;background:var(--live-bg);color:var(--live-text);font-size:12px;font-weight:600;white-space:nowrap}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--live-dot)}
+main{display:flex;flex-direction:column;gap:16px;padding-top:16px;padding-bottom:24px}
+.hero{background:var(--hero-bg);color:var(--hero-text);border:1px solid var(--hero-border);border-radius:18px;padding:22px 20px;display:flex;flex-wrap:wrap;gap:22px;align-items:flex-end}
+.hero .k{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--hero-label)}
+.hero .big{font-size:34px;font-weight:800;letter-spacing:-.02em;margin-top:6px;line-height:1.1}
+.bar{height:12px;border-radius:999px;background:var(--hero-bar-track);overflow:hidden}
+.bar>i{display:block;height:100%;background:var(--hero-bar-fill);border-radius:999px}
+.legend{display:flex;justify-content:space-between;gap:12px;font-size:12px;font-weight:600;color:var(--hero-subtext);margin-top:8px;flex-wrap:wrap}
+.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.tile{background:var(--card-bg);border:1px solid var(--card-border);border-radius:14px;padding:14px}
+.tile .k{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--text-muted)}
+.tile .v{font-size:18px;font-weight:700;margin-top:6px}
+.tile .s{font-size:12px;color:var(--text-muted);margin-top:4px}
+.tile.wide{grid-column:1/-1}
+.tile.lg{display:none}
+.layout{display:flex;flex-direction:column;gap:16px}
+.sechead{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.sechead h2{margin:0;font-size:18px}
+.muted{color:var(--text-muted);font-size:12px}
+.phase{background:var(--card-bg);border:1px solid var(--card-border);border-radius:14px;overflow:hidden;margin-bottom:10px}
+.phbtn{all:unset;box-sizing:border-box;width:100%;cursor:pointer;padding:14px 16px;display:flex;align-items:center;gap:12px}
+.phbtn:hover{background:var(--row-hover)}
+.chev{flex:none;transition:transform .15s;color:var(--text-muted)}
+.grow{flex:1;min-width:0}
+.pname{display:block;font-size:15px;font-weight:700}
+.pmeta{display:block;font-size:12px;color:var(--text-muted);margin-top:2px}
+.mini{display:block;height:6px;border-radius:999px;background:var(--bar-track);overflow:hidden;margin-top:8px}
+.mini>i{display:block;height:100%;background:var(--bar-fill);border-radius:999px}
+.right{text-align:right;flex:none}
+.amt{display:block;font-size:15px;font-weight:700}
+.chg{display:block;font-size:12px;font-weight:600;margin-top:2px}
+.lrow{border-top:1px solid var(--divider)}
+.lbtn{all:unset;box-sizing:border-box;width:100%;cursor:pointer;padding:12px 16px;display:flex;gap:12px;align-items:center}
+.lbtn.sel{background:var(--selected-bg);box-shadow:inset 4px 0 0 var(--link)}
+.lname{display:block;font-size:14px;font-weight:600}
+.tbl{width:100%;border-collapse:separate;border-spacing:0;min-width:680px}
+.tbl th,.tbl td{padding:11px 14px;border-bottom:1px solid var(--divider);font-size:14px;vertical-align:top;text-align:right}
+.tbl thead th{font-size:12px;font-weight:600;color:var(--text-muted);background:var(--table-head-bg)}
+.tbl tr:last-child td,.tbl tr:last-child th{border-bottom:none}
+.tbl .first{text-align:left}
+.tbl tr.sel>*{background:var(--selected-bg)}
+.tbl tr.sel>.first{box-shadow:inset 4px 0 0 var(--link)}
+.linkbtn{all:unset;cursor:pointer;display:block}
+.linkbtn:hover .lname{color:var(--link)}
+.scroll{overflow-x:auto;border-top:1px solid var(--card-border)}
+.detail{background:var(--detail-bg);border-top:1px solid var(--detail-border);padding:14px 16px;display:flex;flex-direction:column;gap:14px}
+aside.panel{display:none}
+.phead{background:var(--detail-head-bg);padding:18px 20px;border-bottom:1px solid var(--detail-border)}
+.ptit{font-size:22px;font-weight:800;margin-top:4px}
+.pdesc{font-size:13px;color:var(--detail-desc);margin-top:4px}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.cell{background:var(--card-bg);border-radius:10px;padding:10px 12px;border:1px solid var(--divider)}
+.cell .k{font-size:11px;color:var(--text-muted)}
+.cell .v{font-size:15px;font-weight:700;margin-top:2px}
+h3{margin:0;font-size:15px}
+.rows{margin-top:8px;background:var(--card-bg);border:1px solid var(--divider);border-radius:10px;overflow:hidden}
+.row{display:flex;gap:10px;padding:10px 12px;border-bottom:1px solid var(--divider)}
+.pill{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px}
+.rd{font-size:13px;font-weight:600;margin-top:5px}
+.rm{font-size:12px;color:var(--text-muted);margin-top:2px}
+.rowfoot{display:flex;justify-content:space-between;padding:10px 12px;background:var(--table-head-bg);font-size:13px;font-weight:700}
+.log{margin-top:8px;border-radius:10px;padding:10px 12px;font-size:13px;line-height:1.5}
+.log.alt{background:var(--log-bg)}.log.clear{background:var(--card-bg);border:1px solid var(--divider)}
+.why{margin-top:4px;color:var(--log-reason);white-space:pre-line}
+.review{background:var(--card-bg);border:1px solid var(--card-border);border-radius:14px;padding:16px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 18px;border-radius:10px;background:var(--pdf-btn-bg);color:var(--pdf-btn-text);font-size:14px;font-weight:600;text-decoration:none}
+footer{text-align:center;font-size:12px;color:var(--text-muted);padding:8px 0 24px}
+.intro{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px 16px;background:var(--intro-bg)}
+.icard{width:100%;max-width:440px;background:var(--card-bg);border:1px solid var(--intro-card-border);border-radius:8px;padding:22px 30px 34px;text-align:center}
+.steps{display:flex;align-items:center;justify-content:center;gap:0;margin-bottom:22px}
+.sdot{width:22px;height:22px;border-radius:50%;border:2px solid var(--step-off);background:var(--card-bg);flex:none;box-sizing:border-box}
+.sdot.on{border-color:var(--step-on);display:flex;align-items:center;justify-content:center}
+.sdot.on::after{content:"";width:10px;height:10px;border-radius:50%;background:var(--step-on)}
+.slab{color:var(--step-on);font-size:14px;margin:0 6px 0 10px}
+.sline{width:40px;height:2px;background:var(--step-off)}
+.ilogo{display:block;max-width:180px;max-height:130px;margin:0 auto;object-fit:contain}
+.ihr{border:0;border-top:1px solid var(--intro-card-border);margin:18px 0 26px}
+.iport{color:var(--intro-title);font-size:16px;font-weight:700}
+.iclient{font-size:18px;font-weight:700;color:var(--intro-text);margin-top:16px}
+.iproj{font-size:15px;color:var(--intro-text);margin-top:14px}
+.igreen{height:3px;background:var(--intro-line);width:80%;margin:40px auto 38px;border-radius:2px}
+.inext{all:unset;box-sizing:border-box;display:block;width:100%;min-height:44px;line-height:44px;border-radius:6px;background:var(--next-bg);color:var(--next-text);font-size:16px;font-weight:700;cursor:pointer}
+.inext:hover{background:var(--next-hover)}
+.inext:focus-visible{outline:2px solid var(--intro-title);outline-offset:2px}
+.msg{max-width:480px;margin:80px auto;background:var(--card-bg);border:1px solid var(--card-border);border-radius:16px;padding:28px;text-align:center}
+.msg p{color:var(--text-muted)}
+@media (min-width:760px){
+  .wrap{padding:0 28px}
+  header.top .wrap{grid-template-areas:"logo text live";padding-bottom:12px}
+  .logo{height:40px;max-width:140px}
+  .lfull{display:inline}.lshort{display:none}
+  .hero{padding:30px 34px}
+  .hero .big{font-size:48px}
+  .tiles{grid-template-columns:repeat(6,minmax(0,1fr));gap:14px}
+  .tile{grid-column:span 2}
+  .tile.wide{grid-column:span 3}
+  .tile.lg{display:block}
+  .tile .v{font-size:21px}
+}
+@media (min-width:1000px){
+  .tiles{grid-template-columns:repeat(5,minmax(0,1fr))}
+  .tile,.tile.wide{grid-column:auto}
+  .layout{flex-direction:row;align-items:flex-start;gap:22px}
+  .layout>.list{flex:1;min-width:0}
+  aside.panel{display:block;flex:0 0 380px;background:var(--card-bg);border:1px solid var(--card-border);border-radius:16px;overflow:hidden;position:sticky;top:16px;max-height:calc(100vh - 32px);overflow-y:auto}
+  aside.panel .body{padding:18px 20px;display:flex;flex-direction:column;gap:16px}
+}
+/* v2.0 host page: loading / error box */
+.hostmsg{max-width:440px;margin:15vh auto 0;background:#fff;border:1px solid #D9DCE1;border-radius:8px;padding:28px 30px;text-align:center;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.hostmsg img{width:120px;height:120px;object-fit:contain}
+.hostmsg h1{font-size:18px;margin:16px 0 8px;color:#1E40AF}
+.hostmsg p{font-size:14px;line-height:1.5;color:#374151;margin:0}
+</style>
+</head>
+<body>
+<div id="app"></div>
 <script>
+function startPortal(DATA) {
+  var M = DATA.model;
+  var app = document.getElementById('app');
+  // Colors come from the COLORS block at the top of this file.
+  var RED = 'var(--up)', GREEN = 'var(--down)', MUTED = 'var(--text-muted)';
+  var PILL = { 'Subcontract': ['var(--pill-sub-bg)', 'var(--pill-sub-text)'], 'Purchase Order': ['var(--pill-po-bg)', 'var(--pill-po-text)'], 'Staffing': ['var(--pill-staff-bg)', 'var(--pill-staff-text)'], 'Incidental': ['var(--pill-inc-bg)', 'var(--pill-inc-text)'] };
+
+  function el(tag, attrs, kids) {
+    var n = document.createElement(tag);
+    if (attrs) for (var k in attrs) {
+      var v = attrs[k];
+      if (v == null || v === false) continue;
+      if (k === 'text') n.textContent = v;
+      else if (k === 'style') n.setAttribute('style', v);
+      else if (k === 'class') n.className = v;
+      else if (k.slice(0, 2) === 'on') n.addEventListener(k.slice(2), v);
+      else n.setAttribute(k, v);
+    }
+    (kids || []).forEach(function (c) { if (c == null || c === false) return; n.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
+    return n;
+  }
+  function f2(x) { return Math.abs(x).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  function money(x) { return (x < -0.004 ? '−$' : '$') + f2(x); }
+  function signed(x) { return Math.abs(x) < 0.005 ? 'No change' : (x > 0 ? '+$' : '−$') + f2(x); }
+  function tone(x) { return Math.abs(x) < 0.005 ? MUTED : (x > 0 ? RED : GREEN); }
+  function pct(a, b) { return b > 0 ? Math.max(0, Math.min(100, a / b * 100)).toFixed(1) + '%' : '0%'; }
+  function backArrow() {
+    var s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    s.setAttribute('width', '16'); s.setAttribute('height', '16'); s.setAttribute('viewBox', '0 0 16 16'); s.setAttribute('aria-hidden', 'true');
+    var p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    p.setAttribute('d', 'M10 3L5 8l5 5'); p.setAttribute('fill', 'none'); p.setAttribute('stroke', 'currentColor');
+    p.setAttribute('stroke-width', '2'); p.setAttribute('stroke-linecap', 'round'); p.setAttribute('stroke-linejoin', 'round');
+    s.appendChild(p); return s;
+  }
+  function chev(open) {
+    var s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    s.setAttribute('width', '16'); s.setAttribute('height', '16'); s.setAttribute('viewBox', '0 0 16 16'); s.setAttribute('aria-hidden', 'true');
+    s.setAttribute('class', 'chev'); s.style.transform = open ? 'rotate(90deg)' : 'none';
+    var p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    p.setAttribute('d', 'M6 3l5 5-5 5'); p.setAttribute('fill', 'none'); p.setAttribute('stroke', 'currentColor');
+    p.setAttribute('stroke-width', '2'); p.setAttribute('stroke-linecap', 'round'); p.setAttribute('stroke-linejoin', 'round');
+    s.appendChild(p); return s;
+  }
+
+  if (!M) {
+    app.appendChild(el('div', { class: 'msg' }, [
+      el('div', { style: 'font-size:18px;font-weight:700', text: 'Project budget' }),
+      el('p', { style: 'font-size:14px;line-height:1.5', text: DATA.msg || 'This link is not active.' })
+    ]));
+    return;
+  }
+
+  var mq = window.matchMedia('(min-width:1000px)');
+  var desk = mq.matches;
+  var byId = {}, phaseOf = {};
+  M.phases.forEach(function (p) { p.lines.forEach(function (l) { byId[l.id] = l; phaseOf[l.id] = p.name; }); });
+  var state = { open: {}, sel: null, intro: !DATA.skip };
+  if (desk && M.phases[0]) { state.open[M.phases[0].name] = true; state.sel = M.phases[0].lines[0] && M.phases[0].lines[0].id; }
+
+  function selectLine(id) {
+    state.sel = (!desk && state.sel === id) ? null : id;
+    render();
+  }
+  function togglePhase(name) { state.open[name] = !state.open[name]; render(); }
+
+  function detailBody(L) {
+    var chgO = L.op - L.orig;
+    var box = [];
+    box.push(el('div', null, [
+      el('div', { class: 'kick', text: 'Operating budget' }),
+      el('div', { style: 'display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-top:4px' }, [
+        el('span', { style: 'font-size:26px;font-weight:800', text: money(L.op) }),
+        el('span', { style: 'font-size:13px;font-weight:700;color:' + tone(chgO), text: signed(chgO) + ' from original' })
+      ]),
+      el('div', { class: 'mini', style: 'height:8px;margin-top:10px' }, [el('i', { style: 'width:' + pct(Math.max(0, L.com), L.op) })]),
+      el('div', { class: 'muted', style: 'margin-top:6px', text: pct(Math.max(0, L.com), L.op) + ' of this line is committed' })
+    ]));
+    box.push(el('div', { class: 'grid2' }, [
+      cell('Original budget', money(L.orig)), cell('Committed', money(L.com)),
+      cell('Cost to complete', money(L.ctc)), cell('Change from original', signed(chgO), tone(chgO))
+    ]));
+    // commitments
+    var rows = L.rows || [];
+    var cm = [el('h3', { text: 'Commitments up to date' })];
+    if (rows.length) {
+      var list = el('div', { class: 'rows' });
+      rows.forEach(function (r) {
+        var c = PILL[r.t] || ['var(--pill-other-bg)', 'var(--pill-other-text)'];
+        list.appendChild(el('div', { class: 'row' }, [
+          el('div', { class: 'grow' }, [
+            el('span', { class: 'pill', style: 'background:' + c[0] + ';color:' + c[1], text: r.t }),
+            el('div', { class: 'rd', style: 'color:' + c[1], text: r.d }),
+            r.v ? el('div', { class: 'rm', text: r.v }) : null,
+            el('div', { class: 'rm', text: ['No. ' + r.no, r.dt].filter(Boolean).join(' · ') })
+          ]),
+          el('div', { style: 'font-size:13px;font-weight:700;white-space:nowrap', text: money(r.a) })
+        ]));
+      });
+      list.appendChild(el('div', { class: 'rowfoot' }, [el('span', { text: rows.length + (rows.length === 1 ? ' item' : ' items') }), el('span', { text: money(L.com) })]));
+      cm.push(list);
+    } else cm.push(el('div', { class: 'muted', style: 'margin-top:6px;font-size:13px', text: 'No commitments on this line yet.' }));
+    box.push(el('div', null, cm));
+    // change log
+    var lg = [el('h3', { text: 'Change log' })];
+    if ((L.log || []).length) {
+      L.log.forEach(function (g, i) {
+        lg.push(el('div', { class: 'log ' + (i % 2 ? 'clear' : 'alt') }, [
+          el('div', null, [el('strong', { text: g.when }), g.who ? ' · ' + g.who : '']),
+          el('div', { text: 'Updated cost to complete: ' + money(g.ctc) }),
+          el('div', { text: 'Committed at the time: ' + money(g.comAt) }),
+          el('div', null, ['Operating budget: ' + money(g.prev) + ' → ' + money(g.op) + ' (', el('span', { style: 'font-weight:600;color:' + tone(g.change), text: signed(g.change) }), ')']),
+          g.reason ? el('div', { class: 'why', text: g.reason }) : null
+        ]));
+      });
+    } else lg.push(el('div', { class: 'muted', style: 'margin-top:6px;font-size:13px', text: 'No changes since the original budget.' }));
+    box.push(el('div', null, lg));
+    return box;
+  }
+  function cell(k, v, color) {
+    return el('div', { class: 'cell' }, [el('div', { class: 'k', text: k }), el('div', { class: 'v', style: color ? 'color:' + color : null, text: v })]);
+  }
+
+  function phaseCard(p) {
+    var open = !!state.open[p.name];
+    var chg = p.op - p.orig;
+    var card = el('div', { class: 'phase' }, [
+      el('button', { class: 'phbtn', 'aria-expanded': String(open), onclick: function () { togglePhase(p.name); } }, [
+        desk ? chev(open) : null,
+        el('span', { class: 'grow' }, [
+          el('span', { class: 'pname', text: p.name }),
+          el('span', { class: 'pmeta', text: p.lines.length + (p.lines.length === 1 ? ' line' : ' lines') + ' · ' + pct(Math.max(0, p.com), p.op) + ' committed' }),
+          el('span', { class: 'mini' }, [el('i', { style: 'width:' + pct(Math.max(0, p.com), p.op) })])
+        ]),
+        el('span', { class: 'right' }, [
+          el('span', { class: 'amt', text: money(p.op) }),
+          el('span', { class: 'chg', style: 'color:' + tone(chg), text: signed(chg) })
+        ]),
+        desk ? null : chev(open)
+      ])
+    ]);
+    if (!open) return card;
+    if (desk) {
+      var tb = el('tbody');
+      p.lines.forEach(function (l) {
+        var c = l.op - l.orig;
+        tb.appendChild(el('tr', { class: state.sel === l.id ? 'sel' : null }, [
+          el('th', { scope: 'row', class: 'first', style: 'font-weight:400' }, [
+            el('button', { class: 'linkbtn', onclick: function () { selectLine(l.id); } }, [
+              el('span', { class: 'lname', text: (l.num ? l.num + ' · ' : '') + l.title }),
+              l.desc ? el('span', { class: 'muted', style: 'display:block;margin-top:2px', text: l.desc }) : null
+            ])
+          ]),
+          el('td', { style: 'color:var(--text-muted)', text: money(l.orig) }),
+          el('td', { text: money(l.com) }),
+          el('td', { text: money(l.ctc) }),
+          el('td', { style: 'font-weight:700', text: money(l.op) }),
+          el('td', { style: 'font-weight:600;color:' + tone(c), text: signed(c) })
+        ]));
+      });
+      card.appendChild(el('div', { class: 'scroll' }, [el('table', { class: 'tbl' }, [
+        el('thead', null, [el('tr', null, [
+          el('th', { scope: 'col', class: 'first', style: 'width:34%', text: 'Budget line' }),
+          el('th', { scope: 'col', style: 'width:13%', text: 'Original' }),
+          el('th', { scope: 'col', style: 'width:13%', text: 'Committed' }),
+          el('th', { scope: 'col', style: 'width:14%', text: 'Cost to complete' }),
+          el('th', { scope: 'col', style: 'width:13%', text: 'Operating budget' }),
+          el('th', { scope: 'col', style: 'width:13%', text: 'Change' })
+        ])]), tb
+      ])]));
+    } else {
+      p.lines.forEach(function (l) {
+        var c = l.op - l.orig, on = state.sel === l.id;
+        var row = el('div', { class: 'lrow' }, [
+          el('button', { class: 'lbtn' + (on ? ' sel' : ''), 'aria-expanded': String(on), onclick: function () { selectLine(l.id); } }, [
+            el('span', { class: 'grow' }, [
+              el('span', { class: 'lname', text: (l.num ? l.num + ' · ' : '') + l.title }),
+              el('span', { class: 'muted', style: 'display:block;margin-top:2px', text: 'Original ' + money(l.orig) })
+            ]),
+            el('span', { class: 'right' }, [
+              el('span', { class: 'amt', style: 'font-size:14px', text: money(l.op) }),
+              el('span', { class: 'chg', style: 'color:' + tone(c), text: signed(c) })
+            ])
+          ])
+        ]);
+        if (on) row.appendChild(el('div', { class: 'detail' }, [l.desc ? el('div', { class: 'pdesc', style: 'margin:0', text: l.desc }) : null].concat(detailBody(l))));
+        card.appendChild(row);
+      });
+    }
+    return card;
+  }
+
+  function intro() {
+    app.textContent = '';
+    app.appendChild(el('div', { class: 'intro' }, [el('div', { class: 'icard' }, [
+      el('div', { class: 'steps', 'aria-hidden': 'true' }, [
+        el('span', { class: 'sdot on' }), el('span', { class: 'slab', text: 'Start' }), el('span', { class: 'sline' }), el('span', { class: 'sdot' })
+      ]),
+      M.project.logo ? el('img', { class: 'ilogo', src: M.project.logo, alt: (M.project.gc || 'Builder') + ' logo' }) : null,
+      el('hr', { class: 'ihr' }),
+      el('div', { class: 'iport', text: 'Budget Review Portal' }),
+      M.project.client ? el('div', { class: 'iclient', text: M.project.client }) : null,
+      el('div', { class: 'iproj' }, ['📍', el('strong', { text: 'Project: ' }), M.project.name || M.project.title]),
+      el('div', { class: 'igreen' }),
+      el('button', { class: 'inext', onclick: function () { state.intro = false; render(); window.scrollTo(0, 0); } , text: 'Next' })
+    ])]));
+  }
+
+  function render() {
+    if (state.intro) return intro();
+    var y = window.scrollY;
+    app.textContent = '';
+    var T = M.totals, chgO = T.op - T.orig;
+    var pctO = T.orig ? ((chgO / T.orig) * 100) : 0;
+
+    var addr = M.project.address || '';
+    var rest = addr.indexOf(M.project.title + ',') === 0 ? addr.slice(M.project.title.length + 1).trim() : addr;
+    var asOfShort = String(M.asOf).split(' · ').pop();
+    app.appendChild(el('header', { class: 'top' }, [el('div', { class: 'wrap' }, [
+      el('div', { class: 'hlogo' }, [
+        el('button', { class: 'back', 'aria-label': 'Back to the start page', onclick: function () { state.intro = true; render(); window.scrollTo(0, 0); } }, [backArrow(), 'Back']),
+        M.project.logo ? el('img', { class: 'logo', src: M.project.logo, alt: (M.project.gc || 'Builder') + ' logo' }) : null
+      ]),
+      el('div', { class: 'htext' }, [
+        el('div', { class: 'kick', text: 'Project budget' }),
+        el('div', { class: 'ptitle', text: M.project.title }),
+        rest && rest !== M.project.title ? el('div', { class: 'paddr', text: rest }) : null
+      ]),
+      el('div', { class: 'live' }, [el('span', { class: 'dot' }), el('span', { class: 'lshort', text: 'Live · ' + asOfShort }), el('span', { class: 'lfull', text: 'Live · ' + M.asOf })])
+    ])]));
+
+    var main = el('main', { class: 'wrap' });
+    main.appendChild(el('section', { class: 'hero' }, [
+      el('div', { style: 'flex:1 1 320px;min-width:0' }, [
+        el('div', { class: 'k', text: 'Operating budget' }),
+        el('div', { class: 'big', text: money(T.op) })
+      ]),
+      el('div', { style: 'flex:1 1 360px;min-width:0' }, [
+        el('div', { class: 'legend', style: 'margin:0 0 8px' }, [el('span', { text: 'Committed so far · ' + pct(T.com, T.op) }), el('span', { text: 'Still to come · ' + pct(T.ctc, T.op) })]),
+        el('div', { class: 'bar' }, [el('i', { style: 'width:' + pct(T.com, T.op) })])
+      ])
+    ]));
+
+    var last = M.last;
+    main.appendChild(el('section', { class: 'tiles' }, [
+      tile('Original budget', money(T.orig), 'Approved at the start', null, false, 'lg'),
+      tile('Committed to date', money(T.com), 'Contracts, POs, labor, purchases'),
+      tile('Cost to complete', money(T.ctc), 'Forecast of what is still to come'),
+      tile('Change from last operating budget', last ? signed(last.change) : 'No updates yet',
+        last ? 'Last update: ' + last.line + ' · ' + last.when : 'The budget has not been revised yet',
+        last ? tone(last.change) : MUTED, true),
+      tile('Change from original budget', Math.abs(chgO) < 0.005 ? 'No change' : signed(chgO) + ' (' + (pctO > 0 ? '+' : '') + pctO.toFixed(1) + '%)',
+        'Original budget ' + money(T.orig), tone(chgO), true, 'chgorig')
+    ]));
+
+    var list = el('section', { class: 'list' }, [
+      el('div', { class: 'sechead', style: 'margin-bottom:10px' }, [
+        el('h2', { text: 'Budget by phase' }),
+        el('span', { class: 'muted', text: M.lineCount + ' lines in ' + M.phases.length + ' phases · ' + (desk ? 'open a phase, then pick a line' : 'tap a phase, then a line') })
+      ])
+    ]);
+    M.phases.forEach(function (p) { list.appendChild(phaseCard(p)); });
+    var layout = el('div', { class: 'layout' }, [list]);
+    if (desk) {
+      var L = state.sel && byId[state.sel];
+      var panel = el('aside', { class: 'panel', 'aria-label': 'Budget line detail' });
+      if (L) {
+        panel.appendChild(el('div', { class: 'phead' }, [
+          el('div', { class: 'kick', style: 'color:var(--detail-head-label)', text: phaseOf[L.id] + (L.num ? ' · Line ' + L.num : '') }),
+          el('div', { class: 'ptit', text: L.title }),
+          L.desc ? el('div', { class: 'pdesc', text: L.desc }) : null
+        ]));
+        panel.appendChild(el('div', { class: 'body' }, detailBody(L)));
+      } else {
+        panel.appendChild(el('div', { class: 'body' }, [el('div', { class: 'muted', style: 'font-size:14px', text: 'Pick a budget line to see its commitments and change log.' })]));
+      }
+      layout.appendChild(panel);
+    }
+    main.appendChild(layout);
+
+    if (M.review) {
+      main.appendChild(el('section', { class: 'review' }, [
+        el('div', { class: 'grow', style: 'flex:1 1 260px' }, [
+          el('div', { style: 'font-size:16px;font-weight:700', text: 'Last reviewed with you: ' + M.review.date }),
+          el('div', { class: 'muted', style: 'font-size:13px;margin-top:2px', text: 'The figures above are live. The Budget Review PDF is the copy we went through together.' })
+        ]),
+        M.review.pdf ? el('a', { class: 'btn', href: M.review.pdf, target: '_blank', rel: 'noopener', text: 'Download Budget Review PDF' }) : null
+      ]));
+    }
+    main.appendChild(el('footer', null, [
+      (M.project.gc ? M.project.gc + ' · ' : '') + 'Read-only budget view · Figures update as your builder records them · ',
+      M.selfUrl ? el('a', { href: M.selfUrl, target: '_top', text: 'Refresh' }) : null
+    ]));
+    app.appendChild(main);
+    window.scrollTo(0, y);
+  }
+  function tile(k, v, s, color, wide, extra) {
+    return el('div', { class: 'tile' + (wide ? ' wide' : '') + (extra ? ' ' + extra : '') }, [
+      el('div', { class: 'k', text: k }),
+      el('div', { class: 'v', style: color ? 'color:' + color : null, text: v }),
+      s ? el('div', { class: 's', text: s }) : null
+    ]);
+  }
+  mq.addEventListener ? mq.addEventListener('change', function (e) { desk = e.matches; render(); }) : null;
+  render();
+}
+
+/* v2.0 host page: read ?b=&k= from this page's address, fetch the data, then draw. */
 (function () {
   var APP = 'https://script.google.com/macros/s/AKfycbypTz1TfJJZluuJ3z-w-LAs2yTQHNpkztcYmyDxuK9XwlW3X_XqEHO8jXurs3k5QHCwYA/exec';
   var VIA = 'gaia';
+  var app = document.getElementById('app');
+  function box(title, text) {
+    app.innerHTML = '';
+    var d = document.createElement('div'); d.className = 'hostmsg';
+    var img = document.createElement('img'); img.src = 'logo.png'; img.alt = 'Gaia Construction logo';
+    var h = document.createElement('h1'); h.textContent = title;
+    var p = document.createElement('p'); p.textContent = text;
+    d.appendChild(img); d.appendChild(h); d.appendChild(p); app.appendChild(d);
+  }
   var q = new URLSearchParams(window.location.search);
   var b = q.get('b') || '', k = q.get('k') || '';
   if (!/^app[A-Za-z0-9]{14}$/.test(b) || !/^[A-Za-z0-9]{20,64}$/.test(k)) {
-    var box = document.createElement('div');
-    box.className = 'msg';
-    box.innerHTML = '<img src="logo.png" alt="Gaia Construction logo"><h1>Budget Review Portal</h1>' +
-      '<p>This link is not complete. Please open the full link your builder sent you, or ask them for a new one.</p>';
-    document.body.appendChild(box);
+    box('Budget Review Portal', 'This link is not complete. Please open the full link your builder sent you, or ask them for a new one.');
     return;
   }
-  var src = APP + '?b=' + b + '&k=' + k + '&via=' + VIA + (q.get('go') === '1' ? '&go=1' : '');
-  var f = document.createElement('iframe');
-  f.src = src;
-  f.title = 'Project budget';
-  f.setAttribute('allow', 'clipboard-write');
-  document.body.appendChild(f);
+  box('Budget Review Portal', 'Loading your budget…');
+  var url = APP + '?format=json&b=' + b + '&k=' + k + '&via=' + VIA + (q.get('go') === '1' ? '&go=1' : '');
+  fetch(url, { credentials: 'omit', cache: 'no-store', redirect: 'follow' })
+    .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+    .then(function (data) {
+      if (!data || typeof data !== 'object' || !('model' in data)) throw new Error('bad data');
+      app.innerHTML = '';
+      startPortal(data);
+    })
+    .catch(function () {
+      box('Budget Review Portal', 'The budget could not be loaded right now. Please check your connection and try again in a minute.');
+    });
 })();
 </script>
-<noscript><div class="msg"><h1>Budget Review Portal</h1><p>Please turn on JavaScript to see your project budget.</p></div></noscript>
 </body>
 </html>
